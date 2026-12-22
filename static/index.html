@@ -185,6 +185,14 @@
     width: 100%; background: #070910; color: var(--text); border: 1px solid var(--line);
     border-radius: 10px; padding: 11px 12px; font-family: var(--mono); font-size: 13px; outline: none;
   }
+  .keyrow { display: flex; gap: 8px; }
+  .keyrow input {
+    flex: 1; min-width: 0; background: #070910; color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 9px 12px; font-family: var(--mono); font-size: 12px; outline: none;
+  }
+  .keyrow input:focus { border-color: rgba(0,245,212,.45); }
+  .keyrow .chip { padding: 9px 12px; }
+  .hint { font-family: var(--mono); font-size: 10px; color: #5f6575; line-height: 1.5; }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
   .toggle { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--text); }
   .toggle input { accent-color: var(--cyan); width: 38px; height: 20px; }
@@ -206,7 +214,7 @@
     <div class="hero" id="hero">
       <div class="hero-glow"></div>
       <h1>imagine<br>anything<span>.</span></h1>
-      <p>type a prompt · get motion</p>
+      <p>type a prompt · real ai video</p>
     </div>
     <div class="empty" id="emptyNote" hidden>no renders yet.</div>
   </main>
@@ -223,7 +231,7 @@
     <div class="composer-inner">
       <div class="chips">
         <button class="chip" id="aspectChip">16:9</button>
-        <button class="chip" id="durationChip">4s</button>
+        <button class="chip" id="durationChip">5s</button>
         <button class="chip" id="styleChip">auto</button>
         <button class="chip accent" id="surpriseChip">&#10022; surprise</button>
       </div>
@@ -241,7 +249,7 @@
     <button class="iconbtn" id="closeSettings" aria-label="Close">&#10005;</button>
   </div>
   <div class="dlg-body">
-    <div class="field"><span>Backend</span><select id="provider"></select></div>
+    <div class="field"><span>Backend</span><select id="provider"></select><small class="hint" id="providerHint"></small></div>
     <div class="row2">
       <div class="field"><span>FPS</span>
         <select id="fps"><option>12</option><option>16</option><option selected>24</option><option>30</option></select>
@@ -251,6 +259,22 @@
       </div>
     </div>
     <label class="toggle">Soundtrack <input type="checkbox" id="audio" checked></label>
+    <div class="field">
+      <span>Agnes free key (optional)</span>
+      <div class="keyrow">
+        <input id="agnesKey" type="password" placeholder="paste key from platform.agnes-ai.com" autocomplete="off" spellcheck="false">
+        <button class="chip accent" id="saveAgnesKey" type="button">save</button>
+      </div>
+      <small class="hint" id="keyHint">unlocks free 4–12s 720P clips</small>
+    </div>
+    <div class="field">
+      <span>Hugging Face token (optional)</span>
+      <div class="keyrow">
+        <input id="hfToken" type="password" placeholder="hf_… · raises free Space quota" autocomplete="off" spellcheck="false">
+        <button class="chip accent" id="saveHfToken" type="button">save</button>
+      </div>
+      <small class="hint" id="hfHint">free account: 5 min/day ZeroGPU instead of ~2</small>
+    </div>
     <div class="apkline">
       VIDEOFORGE server · <span id="srvHost"></span><br>
       android app · <a id="apkLink" href="#" download>download the apk</a>
@@ -263,7 +287,7 @@ const $ = (id) => document.getElementById(id);
 const state = {
   providers: [], styles: [], jobs: [],
   aspect: localStorage.getItem("vf.aspect") || "16:9",
-  duration: Number(localStorage.getItem("vf.duration") || 4),
+  duration: Number(localStorage.getItem("vf.duration") || 5),
   style: localStorage.getItem("vf.style") || "auto",
   active: [], cancel: false, current: null,
 };
@@ -301,9 +325,24 @@ async function ping() {
     state.styles = data.styles;
     $("status").classList.add("on");
     $("statusText").textContent = "online";
-    $("provider").innerHTML = data.providers.filter((p) => p.available)
-      .map((p) => `<option value="${p.id}">${esc(p.label)}</option>`).join("");
-    $("provider").value = localStorage.getItem("vf.provider") || "procedural";
+    const available = data.providers.filter((p) => p.available);
+    $("provider").innerHTML =
+      `<option value="auto">Auto — best free AI (with fallback)</option>` +
+      available.map((p) => `<option value="${p.id}">${esc(p.label)}</option>`).join("");
+    const saved = localStorage.getItem("vf.provider.v2");
+    $("provider").value = saved && [...$("provider").options].some((o) => o.value === saved)
+      ? saved : "auto";
+    updateProviderHint();
+    if (!$("agnesKey").value) {
+      $("keyHint").textContent = available.some((p) => p.id === "agnes")
+        ? "Agnes enabled · free 4–12s 720P clips"
+        : "optional · unlocks free 4–12s 720P clips (platform.agnes-ai.com)";
+    }
+    if (!$("hfToken").value) {
+      $("hfHint").textContent = data.hf
+        ? "Hugging Face quota active (5 min/day)"
+        : "optional · free account raises Space quota";
+    }
   } catch (e) {
     $("status").classList.remove("on");
     $("statusText").textContent = "offline";
@@ -314,6 +353,17 @@ function syncChips() {
   $("aspectChip").textContent = state.aspect;
   $("durationChip").textContent = fmtTime(state.duration);
   $("styleChip").textContent = state.style;
+}
+
+function updateProviderHint() {
+  const id = $("provider").value;
+  const hints = {
+    auto: "tries Agnes free key → Replicate free-try → free LTX-2.5 Space",
+    agnes: "free promo · 4–12s 720P shots · needs AGNES_API_KEY",
+    space: "free · LTX-2.5 with audio · daily quota (HF_TOKEN raises it)",
+    replicate: "minimax free-try · 6s shots, stitched; paid models need credit",
+  };
+  $("providerHint").textContent = hints[id] || "offline cpu engine · no key";
 }
 
 function wire() {
@@ -328,7 +378,7 @@ function wire() {
     localStorage.setItem("vf.aspect", state.aspect); syncChips();
   };
   $("durationChip").onclick = () => {
-    const options = [4, 8, 15, 30, 60, 120];
+    const options = [5, 10, 15, 30, 60];
     state.duration = options[(options.indexOf(state.duration) + 1) % options.length] || 4;
     localStorage.setItem("vf.duration", state.duration); syncChips();
   };
@@ -341,6 +391,11 @@ function wire() {
     $("prompt").value = SURPRISE[Math.floor(Math.random() * SURPRISE.length)];
     autoGrow(); $("prompt").focus();
   };
+  $("provider").onchange = updateProviderHint;
+  $("saveAgnesKey").onclick = () => saveKey("agnesKey", "agnes_api_key", "keyHint",
+    (d) => d.agnes ? "saved · Agnes free video enabled" : "saved, but no key was stored");
+  $("saveHfToken").onclick = () => saveKey("hfToken", "hf_token", "hfHint",
+    (d) => d.hf ? "saved · Hugging Face quota active" : "saved, but no token was stored");
   $("settingsBtn").onclick = () => {
     $("srvHost").textContent = location.host;
     $("apkLink").href = "/apk/VIDEOFORGE-1.0.apk";
@@ -349,6 +404,29 @@ function wire() {
   $("closeSettings").onclick = () => $("settings").close();
   $("settings").addEventListener("click", (e) => { if (e.target === $("settings")) $("settings").close(); });
   $("cancelBtn").onclick = () => { state.cancel = true; };
+}
+
+async function saveKey(inputId, payloadKey, hintId, okText) {
+  const key = $(inputId).value.trim();
+  if (!key) { $(hintId).textContent = "paste a key first"; return; }
+  const btn = $(hintId).closest(".field").querySelector("button");
+  btn.disabled = true;
+  $(hintId).textContent = "saving…";
+  try {
+    const res = await fetch("/api/settings", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ [payloadKey]: key }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.status);
+    $(inputId).value = "";
+    await ping();
+    $(hintId).textContent = okText(data);
+  } catch (e) {
+    $(hintId).textContent = "not saved: " + (e.message || e);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function autoGrow() {
@@ -361,12 +439,12 @@ async function submit() {
   const prompt = $("prompt").value.trim();
   if (!prompt) { $("prompt").focus(); return; }
   localStorage.setItem("vf.prompt", prompt);
-  localStorage.setItem("vf.provider", $("provider").value);
+  localStorage.setItem("vf.provider.v2", $("provider").value);
   $("go").disabled = true;
   try {
     const body = {
       prompt,
-      provider: $("provider").value || "procedural",
+      provider: $("provider").value || "auto",
       style: state.style,
       aspect: state.aspect,
       duration: state.duration,
@@ -402,7 +480,8 @@ async function track(ids, prompt) {
     const done = jobs.filter((j) => j.status === "done");
     const bad = jobs.filter((j) => j.status === "error");
     const frac = jobs.reduce((a, j) => a + (j.progress || 0), 0) / jobs.length;
-    setGen(frac, running.length ? `${running.length} rendering · ${done.length}/${jobs.length} done` : "archived");
+    const note = running.length ? (running[0].message || `${running.length} rendering`) : "archived";
+    setGen(frac, note);
     if (!running.length) {
       $("gen").hidden = true;
       if (bad.length) alert("render failed: " + (bad[0].error || "unknown"));
@@ -445,7 +524,7 @@ function renderFeed() {
       <div class="card-grad"></div>
       <div class="card-body">
         <p class="card-prompt">${esc(j.prompt)}</p>
-        <div class="card-meta">${esc(j.style)} · ${fmtTime(j.duration)} · ${j.fps}fps · seed ${j.seed ?? "auto"}</div>
+        <div class="card-meta">${esc(j.style)} · ${fmtTime(j.duration)} · ${j.fps}fps · seed ${j.seed ?? "auto"} · ${esc(j.provider || "")}</div>
         <div class="card-actions">
           <button class="act" data-act="remix">&#8634; remix</button>
           <button class="act" data-act="save">&#11015; save</button>

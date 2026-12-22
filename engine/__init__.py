@@ -1,8 +1,28 @@
+import os
+from pathlib import Path
+
+
+def load_env_file(path: Path) -> None:
+    """Load KEY=VALUE lines from .env without overriding the real environment."""
+    if not path.exists():
+        return
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+
+load_env_file(Path(__file__).resolve().parent.parent / ".env")
+
 from .base import ProgressFn, VideoRequest, Provider
 from .procedural import ProceduralRenderer, STYLES
 from .replicate import ReplicateProvider
 from .fal import FalProvider
 from .local import LocalProvider
+from .space import SpaceProvider
+from .agnes import AgnesProvider
 
 PROVIDERS = {
     "procedural": {
@@ -10,6 +30,18 @@ PROVIDERS = {
         "kind": "local",
         "available": lambda: (True, ""),
         "cls": None,
+    },
+    "agnes": {
+        "label": AgnesProvider.label,
+        "kind": "free",
+        "available": AgnesProvider.available,
+        "cls": AgnesProvider,
+    },
+    "space": {
+        "label": SpaceProvider.label,
+        "kind": "free",
+        "available": SpaceProvider.available,
+        "cls": SpaceProvider,
     },
     "replicate": {
         "label": ReplicateProvider.label,
@@ -30,6 +62,22 @@ PROVIDERS = {
         "cls": LocalProvider,
     },
 }
+
+
+# Order used by "auto": free-key backend first (12 s clips), then Replicate's
+# free-try model, then the keyless Space. Any other available API backend is
+# appended so nothing configured is ignored.
+AUTO_ORDER = ("agnes", "replicate", "space")
+
+
+def auto_providers() -> list[str]:
+    info = {p["id"]: p for p in provider_info()}
+    chain = [pid for pid in AUTO_ORDER if info.get(pid, {}).get("available")]
+    chain += [p["id"] for p in info.values()
+              if p["available"] and p["id"] not in chain and p["kind"] in ("free", "api")]
+    if chain:
+        return chain
+    return [p["id"] for p in info.values() if p["available"]]
 
 
 def provider_info() -> list[dict]:
