@@ -1,6 +1,6 @@
 const AG = window.AntiGem;
 const $ = (id) => document.getElementById(id);
-const DEFAULT_BASE = "http://10.38.133.172:8000";
+const DEFAULT_BASE = "http://10.46.86.248:8000";
 
 const state = {
   base: AG.storage.get("base", DEFAULT_BASE),
@@ -34,7 +34,8 @@ async function ping() {
     const res = await fetch(api("/api/providers"));
     const data = await res.json();
     state.online = true;
-    fillSelect("provider", data.providers.filter((p) => p.available).map((p) => [p.id, p.label]), AG.storage.get("provider", "procedural"));
+    const providers = [["auto", "Auto — best free AI (fallback)"], ...data.providers.filter((p) => p.available).map((p) => [p.id, p.label])];
+    fillSelect("provider", providers, AG.storage.get("provider2", "auto"));
     fillSelect("style", data.styles.map((s) => [s, s]), AG.storage.get("style", "auto"));
   } catch (e) {
     state.online = false;
@@ -90,7 +91,7 @@ async function submit() {
   if (!state.online) { AG.ui.toast("Server offline · " + state.base); return; }
   AG.storage.set("prompt", prompt);
   AG.storage.set("duration", Number($("duration").value));
-  AG.storage.set("provider", $("provider").value);
+  AG.storage.set("provider2", $("provider").value);
   AG.storage.set("style", $("style").value);
   $("go").disabled = true;
   try {
@@ -139,7 +140,7 @@ async function track(ids) {
     const done = jobs.filter((j) => j.status === "done");
     const bad = jobs.filter((j) => j.status === "error");
     const frac = jobs.reduce((a, j) => a + (j.progress || 0), 0) / jobs.length;
-    setProgress(frac, running.length ? `${running.length} rendering · ${done.length}/${jobs.length} done` : "archived");
+    setProgress(frac, running.length ? (running[0].message || `${running.length} rendering · ${done.length}/${jobs.length} done`) : "archived");
     if (!running.length) {
       if (bad.length) AG.ui.alert({ title: "Render failed", message: bad[0].error || "unknown error" });
       if (done.length) await show(done[0]);
@@ -213,7 +214,7 @@ function renderList() {
   $("renders").innerHTML = done.map((j) => `
     <div class="ag-card ag-card-outlined render">
       <div class="rprompt">${esc(j.prompt)}</div>
-      <div class="rmeta">${esc(j.style)} · ${j.duration}s · ${j.fps}fps · seed ${j.seed ?? "auto"}</div>
+      <div class="rmeta">${esc(j.style)} · ${j.duration}s · ${j.fps}fps · seed ${j.seed ?? "auto"} · ${esc(j.provider || "")}</div>
       <div class="ag-row">
         <button class="ag-btn ag-btn-tonal ag-btn-sm" data-play="${j.id}">Play</button>
         <button class="ag-btn ag-btn-text ag-btn-sm" data-del="${j.id}">Delete</button>
