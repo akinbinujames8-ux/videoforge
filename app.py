@@ -155,6 +155,12 @@ def run_job(job_id: str, req: VideoRequest) -> None:
                 job["provider"] = pid
                 if i:
                     progress(0.0, f"falling back to {pid}")
+                if pid == "agnes" and len(chain) > 1:
+                    # Auto mode: only wait briefly on Agnes's shared free queue
+                    # before falling over; pinned Agnes uses AGNES_QUEUE_WAIT.
+                    req.queue_wait = float(os.environ.get("AGNES_AUTO_QUEUE_WAIT", "120"))
+                elif pid != "agnes":
+                    req.queue_wait = None
                 try:
                     generate(pid, req, str(path), progress)
                     if not path.exists() or path.stat().st_size == 0:

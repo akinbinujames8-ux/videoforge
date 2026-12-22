@@ -64,6 +64,10 @@ def main() -> int:
     started = time.time()
     errors: list[str] = []
     for i, pid in enumerate(chain):
+        if pid == "agnes" and len(chain) > 1:
+            req.queue_wait = float(os.environ.get("AGNES_AUTO_QUEUE_WAIT", "120"))
+        elif pid != "agnes":
+            req.queue_wait = None
         try:
             generate(pid, req, out, progress)
             break

@@ -58,14 +58,18 @@ def _has_audio(ff: str, path: Path) -> bool:
     return "Audio:" in proc.stderr
 
 
-def _create_video(key: str, payload: dict, report=None) -> dict:
+def _create_video(key: str, payload: dict, report=None,
+                  budget: float | None = None) -> dict:
     from .replicate import _request
 
     url = f"{API_BASE}/v1/videos"
     # The free Flash queue is shared and often returns 503 video_queue_full.
     # Rejected requests create nothing and cost nothing, so keep retrying for
-    # a while (default 15 min; AGNES_QUEUE_WAIT overrides, e.g. 3600).
-    budget = max(30.0, float(os.environ.get("AGNES_QUEUE_WAIT", "900")))
+    # a while (pinned: AGNES_QUEUE_WAIT, default 15 min; auto mode passes a
+    # shorter per-request budget so it can fall back quickly).
+    if budget is None:
+        budget = float(os.environ.get("AGNES_QUEUE_WAIT", "900"))
+    budget = max(20.0, float(budget))
     deadline = time.time() + budget
     delay = 15.0
     while True:
@@ -202,7 +206,7 @@ class AgnesProvider:
                                       _label=label, _base=base) -> None:
                     progress(_base, f"{_label} · {reason}, retrying in {int(wait_s)}s")
 
-                task = _create_video(key, payload, report_rate_limit)
+                task = _create_video(key, payload, report_rate_limit, req.queue_wait)
                 last_create = time.time()
                 video_id = task.get("video_id") or task.get("id")
                 if not video_id:

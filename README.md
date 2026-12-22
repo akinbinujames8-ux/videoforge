@@ -67,10 +67,13 @@ Settings panel accepts a free Hugging Face token for the Space quota via
 
 Agnes's free Flash capacity is a **shared queue**: at busy times every request
 is rejected with `503 video_queue_full` before a task is created (nothing is
-charged). The provider retries with backoff for `AGNES_QUEUE_WAIT` seconds
-(default 900, e.g. `AGNES_QUEUE_WAIT=3600` to wait an hour), then fails over to
-the next backend in `auto` mode. Off-peak requests usually enter the queue
-immediately.
+charged). The provider retries with backoff, and rejected requests never cost
+anything. A pinned `agnes` job waits up to `AGNES_QUEUE_WAIT` seconds (default
+900, e.g. `AGNES_QUEUE_WAIT=3600` to wait an hour). In `auto` mode the Agnes
+attempt only waits `AGNES_AUTO_QUEUE_WAIT` seconds (default 120) before falling
+back to the next backend, so the queue never stalls a request for long. Off-peak
+requests usually enter the queue immediately; the resulting clips still render
+and archive normally.
 
 Paid Replicate models (`wan-video/wan-2.2-t2v-fast`, `kwaivgi/kling-v2.1`,
 `bytedance/seedance-1-pro`, `google/veo-3-fast`) work once the account has

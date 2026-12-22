@@ -17,6 +17,9 @@ class VideoRequest:
     width: Optional[int] = None
     height: Optional[int] = None
     audio: bool = True
+    # Per-request hint for providers with a busy shared queue (Agnes free):
+    # seconds to keep retrying before failing over. None = provider default.
+    queue_wait: Optional[float] = None
 
     def dims(self) -> tuple[int, int]:
         preset = {"16:9": (640, 360), "9:16": (360, 640), "1:1": (480, 480)}
