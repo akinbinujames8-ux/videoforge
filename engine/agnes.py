@@ -58,21 +58,19 @@ def _has_audio(ff: str, path: Path) -> bool:
     return "Audio:" in proc.stderr
 
 
-def _create_video(key: str, payload: dict, report: ProgressFn | None = None) -> dict:
+def _create_video(key: str, payload: dict, report=None) -> dict:
     from .replicate import _request
 
     url = f"{API_BASE}/v1/videos"
-    delay = 20.0
-    for attempt in range(6):
+    # The free Flash queue is shared and often returns 503 video_queue_full.
+    # Rejected requests create nothing and cost nothing, so keep retrying for
+    # a while (default 15 min; AGNES_QUEUE_WAIT overrides, e.g. 3600).
+    budget = max(30.0, float(os.environ.get("AGNES_QUEUE_WAIT", "900")))
+    deadline = time.time() + budget
+    delay = 15.0
+    while True:
         resp = _request("POST", url, json=payload, headers=_headers(key),
                         timeout=60, attempts=5)
-        if resp.status_code == 429:
-            wait = _retry_after(resp, delay)
-            if report:
-                report(wait)
-            time.sleep(wait)
-            delay = min(delay * 2, 65.0)
-            continue
         if resp.status_code in (401, 403):
             raise RuntimeError(
                 "Agnes rejected AGNES_API_KEY - create a fresh key at "
@@ -82,10 +80,27 @@ def _create_video(key: str, payload: dict, report: ProgressFn | None = None) -> 
             raise RuntimeError(
                 f"Agnes account has no free allowance / balance: {resp.text[:200]}"
             )
-        if resp.status_code >= 400:
+        if resp.status_code < 400:
+            return resp.json()
+        if resp.status_code == 429:
+            reason = "rate limited"
+            wait = _retry_after(resp, delay)
+        elif resp.status_code in (502, 503, 504):
+            reason = ("queue full" if "queue" in resp.text.lower()
+                      else f"api busy ({resp.status_code})")
+            wait = _retry_after(resp, delay)
+        else:
             raise RuntimeError(f"agnes create: {resp.status_code} {resp.text[:300]}")
-        return resp.json()
-    raise RuntimeError("agnes create: still rate limited after retries")
+        if time.time() + wait > deadline:
+            raise RuntimeError(
+                f"Agnes free queue stayed full for {int(budget)}s. No task was "
+                "created or charged. Try again later, or raise AGNES_QUEUE_WAIT "
+                "(seconds) to keep waiting."
+            )
+        if report:
+            report(wait, reason)
+        time.sleep(wait)
+        delay = min(delay * 1.4, 60.0)
 
 
 def _poll(key: str, video_id: str, model: str, progress: ProgressFn,
@@ -100,7 +115,7 @@ def _poll(key: str, video_id: str, model: str, progress: ProgressFn,
             params={"video_id": video_id, "model_name": model},
             headers={"Authorization": f"Bearer {key}"}, timeout=45, attempts=5,
         )
-        if resp.status_code == 429:
+        if resp.status_code in (429, 502, 503, 504):
             time.sleep(4.0)
             continue
         if resp.status_code >= 400:
@@ -183,8 +198,9 @@ class AgnesProvider:
 
                 progress(base, f"{label} · submitting")
 
-                def report_rate_limit(wait_s: float, _label=label, _base=base) -> None:
-                    progress(_base, f"{_label} · rate limited, retrying in {int(wait_s)}s")
+                def report_rate_limit(wait_s: float, reason: str = "rate limited",
+                                      _label=label, _base=base) -> None:
+                    progress(_base, f"{_label} · {reason}, retrying in {int(wait_s)}s")
 
                 task = _create_video(key, payload, report_rate_limit)
                 last_create = time.time()

@@ -46,7 +46,7 @@ HF_TOKEN=
 
 | id | what | needs | limits |
 |---|---|---|---|
-| `agnes` | Agnes Video 2.5 Flash, 4–12 s 720P clips with audio | `AGNES_API_KEY` (free signup at https://platform.agnes-ai.com) | free during current promo; ~1 request/minute; best free option |
+| `agnes` | Agnes Video 2.5 Flash, 4–12 s 720P clips with audio | `AGNES_API_KEY` (free signup at https://platform.agnes-ai.com) | free during current promo; ~1 request/minute; shared free queue can return `503 video_queue_full` at peak times (retried automatically; `AGNES_QUEUE_WAIT` seconds, default 900) |
 | `replicate` | real AI video; default `minimax/video-01` | `REPLICATE_API_TOKEN` | free-try model: limited runs, 6 s 1280×720 clips with audio |
 | `space` | LTX-2.5 on the public `Lightricks/LTX-2.5` HF Space, no key | nothing (works anonymously) | ZeroGPU daily quota shared per IP/account (~1 clip/day anonymous, more with `HF_TOKEN`); Space reports reset time |
 | `fal` | fal.ai models | `FAL_KEY` | paid |
@@ -64,6 +64,13 @@ Agnes free key** in the app (or set `AGNES_API_KEY` in `.env`). The key is
 stored server-side in `.env` and never sent back to the browser. The same
 Settings panel accepts a free Hugging Face token for the Space quota via
 `POST /api/settings`.
+
+Agnes's free Flash capacity is a **shared queue**: at busy times every request
+is rejected with `503 video_queue_full` before a task is created (nothing is
+charged). The provider retries with backoff for `AGNES_QUEUE_WAIT` seconds
+(default 900, e.g. `AGNES_QUEUE_WAIT=3600` to wait an hour), then fails over to
+the next backend in `auto` mode. Off-peak requests usually enter the queue
+immediately.
 
 Paid Replicate models (`wan-video/wan-2.2-t2v-fast`, `kwaivgi/kling-v2.1`,
 `bytedance/seedance-1-pro`, `google/veo-3-fast`) work once the account has
