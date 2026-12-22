@@ -1,0 +1,6 @@
+.venv/
+outputs/
+__pycache__/
+*.pyc
+android/build/
+android/keystore.jks

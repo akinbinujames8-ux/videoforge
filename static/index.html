@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IMAGINE</title>
+<style>
+  :root {
+    --bg: #000000;
+    --panel: #0b0d12;
+    --panel-2: #12151d;
+    --line: #23262f;
+    --text: #f2f3f7;
+    --dim: #8b90a0;
+    --cyan: #00f5d4;
+    --pink: #f15bb5;
+    --amber: #fee440;
+    --red: #ff4d6d;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    overscroll-behavior: none;
+  }
+
+  .shell { max-width: 760px; margin: 0 auto; min-height: 100%; display: flex; flex-direction: column; }
+
+  /* top bar */
+  .top {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 20px 10px;
+    background: linear-gradient(180deg, rgba(0,0,0,.92), rgba(0,0,0,.6) 70%, transparent);
+    backdrop-filter: blur(14px);
+  }
+  .brand { font-size: 19px; font-weight: 800; letter-spacing: .30em; }
+  .brand .dot { color: var(--cyan); }
+  .top-right { display: flex; align-items: center; gap: 10px; }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: .14em;
+            text-transform: uppercase; color: var(--dim); font-family: var(--mono); }
+  .status i { width: 6px; height: 6px; border-radius: 50%; background: var(--red); }
+  .status.on i { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+  .iconbtn {
+    width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line);
+    background: var(--panel); color: var(--text); font-size: 16px; cursor: pointer;
+    display: grid; place-items: center; transition: border-color .15s, transform .1s;
+  }
+  .iconbtn:hover { border-color: #3a4050; }
+  .iconbtn:active { transform: scale(.94); }
+
+  /* feed */
+  .feed { flex: 1; padding: 6px 20px 240px; display: flex; flex-direction: column; gap: 22px; }
+
+  .hero { padding: 12vh 4px 0; position: relative; }
+  .hero h1 {
+    font-size: clamp(52px, 13vw, 92px); line-height: .95; margin: 0;
+    font-weight: 800; letter-spacing: -.045em;
+  }
+  .hero h1 span { color: var(--cyan); }
+  .hero p { color: var(--dim); margin: 22px 0 0; font-size: 13px; font-family: var(--mono); letter-spacing: .08em; }
+  .hero-glow {
+    position: absolute; top: 4vh; left: 8%; width: 70%; height: 220px; border-radius: 50%;
+    background: radial-gradient(ellipse, rgba(0,245,212,.16), rgba(241,91,181,.07) 45%, transparent 70%);
+    filter: blur(30px); pointer-events: none; z-index: -1;
+    animation: breathe 6s ease-in-out infinite;
+  }
+  @keyframes breathe { 50% { opacity: .55; transform: scale(1.08); } }
+
+  .card {
+    border: 1px solid var(--line); border-radius: 20px; overflow: hidden;
+    background: var(--panel); position: relative;
+    animation: rise .35s ease both;
+  }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  .card video { width: 100%; display: block; background: #000; max-height: 74vh; object-fit: contain; cursor: pointer; }
+  .card-grad {
+    position: absolute; inset: auto 0 0 0; height: 65%; pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(0,0,0,.72) 78%);
+  }
+  .card-body { position: absolute; inset: auto 0 0 0; padding: 16px 18px 14px; }
+  .card-prompt { margin: 0 0 4px; font-size: 15px; font-weight: 600; line-height: 1.35; }
+  .card-meta { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+  .card-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .act {
+    border: 1px solid rgba(255,255,255,.16); background: rgba(0,0,0,.35); color: var(--text);
+    border-radius: 100px; padding: 7px 14px; font-size: 11px; font-family: var(--mono);
+    letter-spacing: .06em; cursor: pointer; backdrop-filter: blur(8px); transition: all .15s;
+  }
+  .act:hover { border-color: rgba(0,245,212,.5); color: var(--cyan); }
+  .act.danger:hover { border-color: rgba(255,77,109,.5); color: var(--red); }
+  .empty { color: var(--dim); font-family: var(--mono); font-size: 11px; letter-spacing: .1em; padding: 10px 4px; }
+
+  /* generation overlay */
+  .gen {
+    position: fixed; inset: 0; z-index: 40; background: rgba(0,0,0,.94);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 30px; text-align: center; backdrop-filter: blur(6px);
+  }
+  .gen[hidden] { display: none; }
+  .orb {
+    width: 128px; height: 128px; border-radius: 50%; position: relative; margin-bottom: 34px;
+    background: conic-gradient(from 0deg, var(--cyan), var(--pink), var(--amber), var(--cyan));
+    filter: blur(2px); animation: spin 3.2s linear infinite;
+    box-shadow: 0 0 90px rgba(0,245,212,.28), 0 0 130px rgba(241,91,181,.18);
+  }
+  .orb::after {
+    content: ""; position: absolute; inset: 8px; border-radius: 50%;
+    background: radial-gradient(circle at 34% 30%, rgba(255,255,255,.85), rgba(255,255,255,.06) 34%, #000 72%);
+    filter: blur(1px);
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .gen-prompt {
+    font-size: clamp(20px, 5vw, 30px); font-weight: 700; letter-spacing: -.02em;
+    max-width: 560px; line-height: 1.25; margin-bottom: 30px;
+  }
+  .gen-bar { width: min(320px, 70vw); height: 3px; border-radius: 3px; background: #1a1d26; overflow: hidden; }
+  .gen-bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--cyan), var(--pink)); transition: width .4s; }
+  .gen-line {
+    margin-top: 12px; display: flex; gap: 14px; font-family: var(--mono); font-size: 11px;
+    letter-spacing: .1em; color: var(--dim); text-transform: uppercase;
+  }
+  .gen-line b { color: var(--cyan); font-weight: 500; }
+  .ghostbtn {
+    margin-top: 34px; background: transparent; border: 1px solid var(--line); color: var(--dim);
+    border-radius: 100px; padding: 9px 20px; font-family: var(--mono); font-size: 11px;
+    letter-spacing: .1em; cursor: pointer;
+  }
+  .ghostbtn:hover { color: var(--text); border-color: #3a4050; }
+
+  /* composer */
+  .composer {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    padding: 14px 20px calc(18px + env(safe-area-inset-bottom));
+    background: linear-gradient(0deg, rgba(0,0,0,.96) 55%, transparent);
+  }
+  .composer-inner { max-width: 720px; margin: 0 auto; }
+  .chips { display: flex; gap: 8px; margin-bottom: 10px; overflow-x: auto; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip {
+    flex: 0 0 auto; border: 1px solid var(--line); background: rgba(11,13,18,.8); color: var(--dim);
+    border-radius: 100px; padding: 7px 13px; font-family: var(--mono); font-size: 11px;
+    letter-spacing: .06em; cursor: pointer; transition: all .15s; backdrop-filter: blur(8px);
+  }
+  .chip:hover { color: var(--text); border-color: #3a4050; }
+  .chip.accent { color: var(--cyan); border-color: rgba(0,245,212,.35); }
+  .bar {
+    display: flex; align-items: flex-end; gap: 10px;
+    border: 1px solid var(--line); background: var(--panel);
+    border-radius: 26px; padding: 8px 8px 8px 20px;
+    transition: border-color .15s;
+  }
+  .bar:focus-within { border-color: rgba(0,245,212,.45); }
+  .bar textarea {
+    flex: 1; background: transparent; border: 0; outline: 0; resize: none;
+    color: var(--text); font-family: var(--sans); font-size: 16px; line-height: 1.45;
+    max-height: 120px; padding: 12px 0;
+  }
+  .bar textarea::placeholder { color: #565b6b; }
+  .send {
+    flex: 0 0 auto; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
+    background: var(--text); color: #000; font-size: 20px; font-weight: 700;
+    display: grid; place-items: center; transition: transform .1s, background .2s, box-shadow .2s;
+  }
+  .send:hover { background: var(--cyan); box-shadow: 0 0 24px rgba(0,245,212,.35); }
+  .send:active { transform: scale(.92); }
+  .send:disabled { opacity: .4; box-shadow: none; }
+
+  /* settings dialog */
+  dialog {
+    border: 1px solid var(--line); border-radius: 20px; background: var(--panel-2);
+    color: var(--text); width: min(420px, 92vw); padding: 0;
+  }
+  dialog::backdrop { background: rgba(0,0,0,.7); backdrop-filter: blur(4px); }
+  .dlg-head { display: flex; justify-content: space-between; align-items: center; padding: 18px 20px 0; }
+  .dlg-head h2 { margin: 0; font-size: 15px; letter-spacing: .16em; }
+  .dlg-body { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 14px; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field span { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+  .field select {
+    width: 100%; background: #070910; color: var(--text); border: 1px solid var(--line);
+    border-radius: 10px; padding: 11px 12px; font-family: var(--mono); font-size: 13px; outline: none;
+  }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .toggle { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--text); }
+  .toggle input { accent-color: var(--cyan); width: 38px; height: 20px; }
+  .apkline { border-top: 1px solid var(--line); padding-top: 14px; font-family: var(--mono); font-size: 11px; color: var(--dim); line-height: 1.8; }
+  .apkline a { color: var(--cyan); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div class="brand">IMAGINE<span class="dot">.</span></div>
+    <div class="top-right">
+      <span class="status" id="status"><i></i><span id="statusText">connecting</span></span>
+      <button class="iconbtn" id="settingsBtn" aria-label="Settings">&#9881;</button>
+    </div>
+  </header>
+
+  <main class="feed" id="feed">
+    <div class="hero" id="hero">
+      <div class="hero-glow"></div>
+      <h1>imagine<br>anything<span>.</span></h1>
+      <p>type a prompt · get motion</p>
+    </div>
+    <div class="empty" id="emptyNote" hidden>no renders yet.</div>
+  </main>
+
+  <section class="gen" id="gen" hidden>
+    <div class="orb"></div>
+    <div class="gen-prompt" id="genPrompt"></div>
+    <div class="gen-bar"><i id="genBar"></i></div>
+    <div class="gen-line"><b id="genPct">0%</b><span id="genMsg">queued</span></div>
+    <button class="ghostbtn" id="cancelBtn">cancel</button>
+  </section>
+
+  <footer class="composer">
+    <div class="composer-inner">
+      <div class="chips">
+        <button class="chip" id="aspectChip">16:9</button>
+        <button class="chip" id="durationChip">4s</button>
+        <button class="chip" id="styleChip">auto</button>
+        <button class="chip accent" id="surpriseChip">&#10022; surprise</button>
+      </div>
+      <div class="bar">
+        <textarea id="prompt" rows="1" placeholder="imagine anything..."></textarea>
+        <button class="send" id="go" aria-label="Generate">&#8593;</button>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<dialog id="settings">
+  <div class="dlg-head">
+    <h2>SETTINGS</h2>
+    <button class="iconbtn" id="closeSettings" aria-label="Close">&#10005;</button>
+  </div>
+  <div class="dlg-body">
+    <div class="field"><span>Backend</span><select id="provider"></select></div>
+    <div class="row2">
+      <div class="field"><span>FPS</span>
+        <select id="fps"><option>12</option><option>16</option><option selected>24</option><option>30</option></select>
+      </div>
+      <div class="field"><span>Takes</span>
+        <select id="variations"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+      </div>
+    </div>
+    <label class="toggle">Soundtrack <input type="checkbox" id="audio" checked></label>
+    <div class="apkline">
+      VIDEOFORGE server · <span id="srvHost"></span><br>
+      android app · <a id="apkLink" href="#" download>download the apk</a>
+    </div>
+  </div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = {
+  providers: [], styles: [], jobs: [],
+  aspect: localStorage.getItem("vf.aspect") || "16:9",
+  duration: Number(localStorage.getItem("vf.duration") || 4),
+  style: localStorage.getItem("vf.style") || "auto",
+  active: [], cancel: false, current: null,
+};
+const canHover = matchMedia("(hover: hover)").matches;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtTime = (s) => (s >= 60 ? Math.floor(s / 60) + "m " + Math.round(s % 60) + "s" : s + "s");
+
+const SURPRISE = [
+  "a cathedral of ice melting into gold light",
+  "a koi pond at midnight, neon reflections",
+  "an astronaut drifting through a crimson nebula",
+  "rain on a chrome city, long exposure",
+  "a wolf made of smoke walking through fire",
+  "deep sea jellyfish, bioluminescent blue",
+  "a paper crane unfolding into a galaxy",
+  "desert dunes under an aurora, slow wind",
+  "black marble statues in a rose garden, fog",
+  "a train through a tunnel of wildflowers at dawn",
+];
+
+async function boot() {
+  syncChips();
+  $("prompt").value = localStorage.getItem("vf.prompt") || "";
+  autoGrow();
+  wire();
+  await ping();
+  await refresh();
+}
+
+async function ping() {
+  try {
+    const data = await (await fetch("/api/providers")).json();
+    state.providers = data.providers;
+    state.styles = data.styles;
+    $("status").classList.add("on");
+    $("statusText").textContent = "online";
+    $("provider").innerHTML = data.providers.filter((p) => p.available)
+      .map((p) => `<option value="${p.id}">${esc(p.label)}</option>`).join("");
+    $("provider").value = localStorage.getItem("vf.provider") || "procedural";
+  } catch (e) {
+    $("status").classList.remove("on");
+    $("statusText").textContent = "offline";
+  }
+}
+
+function syncChips() {
+  $("aspectChip").textContent = state.aspect;
+  $("durationChip").textContent = fmtTime(state.duration);
+  $("styleChip").textContent = state.style;
+}
+
+function wire() {
+  $("go").onclick = submit;
+  $("prompt").addEventListener("input", autoGrow);
+  $("prompt").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+  });
+  $("aspectChip").onclick = () => {
+    const order = ["16:9", "9:16", "1:1"];
+    state.aspect = order[(order.indexOf(state.aspect) + 1) % order.length];
+    localStorage.setItem("vf.aspect", state.aspect); syncChips();
+  };
+  $("durationChip").onclick = () => {
+    const options = [4, 8, 15, 30, 60, 120];
+    state.duration = options[(options.indexOf(state.duration) + 1) % options.length] || 4;
+    localStorage.setItem("vf.duration", state.duration); syncChips();
+  };
+  $("styleChip").onclick = () => {
+    const options = ["auto", ...state.styles.filter((s) => s !== "auto")];
+    state.style = options[(options.indexOf(state.style) + 1) % options.length];
+    localStorage.setItem("vf.style", state.style); syncChips();
+  };
+  $("surpriseChip").onclick = () => {
+    $("prompt").value = SURPRISE[Math.floor(Math.random() * SURPRISE.length)];
+    autoGrow(); $("prompt").focus();
+  };
+  $("settingsBtn").onclick = () => {
+    $("srvHost").textContent = location.host;
+    $("apkLink").href = "/apk/VIDEOFORGE-1.0.apk";
+    $("settings").showModal();
+  };
+  $("closeSettings").onclick = () => $("settings").close();
+  $("settings").addEventListener("click", (e) => { if (e.target === $("settings")) $("settings").close(); });
+  $("cancelBtn").onclick = () => { state.cancel = true; };
+}
+
+function autoGrow() {
+  const t = $("prompt");
+  t.style.height = "auto";
+  t.style.height = Math.min(t.scrollHeight, 120) + "px";
+}
+
+async function submit() {
+  const prompt = $("prompt").value.trim();
+  if (!prompt) { $("prompt").focus(); return; }
+  localStorage.setItem("vf.prompt", prompt);
+  localStorage.setItem("vf.provider", $("provider").value);
+  $("go").disabled = true;
+  try {
+    const body = {
+      prompt,
+      provider: $("provider").value || "procedural",
+      style: state.style,
+      aspect: state.aspect,
+      duration: state.duration,
+      fps: Number($("fps").value),
+      variations: Number($("variations").value),
+      audio: $("audio").checked,
+    };
+    const res = await fetch("/api/jobs", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || res.status);
+    await track(data.jobs.map((j) => j.id), prompt);
+  } catch (e) {
+    alert("render failed: " + (e.message || e));
+  } finally {
+    $("go").disabled = false;
+  }
+}
+
+async function track(ids, prompt) {
+  state.active = ids;
+  state.cancel = false;
+  $("gen").hidden = false;
+  $("genPrompt").textContent = prompt;
+  setGen(0, "queued");
+  while (!state.cancel) {
+    let jobs;
+    try {
+      jobs = await Promise.all(ids.map((id) => fetch("/api/jobs/" + id).then((r) => r.json())));
+    } catch (e) { setGen(0, "lost the server"); break; }
+    const running = jobs.filter((j) => j.status === "queued" || j.status === "running");
+    const done = jobs.filter((j) => j.status === "done");
+    const bad = jobs.filter((j) => j.status === "error");
+    const frac = jobs.reduce((a, j) => a + (j.progress || 0), 0) / jobs.length;
+    setGen(frac, running.length ? `${running.length} rendering · ${done.length}/${jobs.length} done` : "archived");
+    if (!running.length) {
+      $("gen").hidden = true;
+      if (bad.length) alert("render failed: " + (bad[0].error || "unknown"));
+      await refresh();
+      if (done.length) reveal(done[0]);
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 900));
+  }
+  $("gen").hidden = true;
+  state.active = [];
+}
+
+function setGen(frac, msg) {
+  $("genBar").style.width = (frac * 100).toFixed(1) + "%";
+  $("genPct").textContent = Math.round(frac * 100) + "%";
+  $("genMsg").textContent = msg;
+}
+
+async function refresh() {
+  try {
+    const data = await (await fetch("/api/jobs")).json();
+    state.jobs = data.jobs;
+  } catch (e) { state.jobs = []; }
+  renderFeed();
+}
+
+function renderFeed() {
+  const done = state.jobs.filter((j) => j.status === "done");
+  $("hero").hidden = done.length > 0;
+  $("emptyNote").hidden = done.length > 0;
+  document.querySelectorAll(".card").forEach((c) => c.remove());
+  const feed = $("feed");
+  for (const j of done) {
+    const el = document.createElement("article");
+    el.className = "card";
+    el.dataset.id = j.id;
+    el.innerHTML = `
+      <video src="${j.output}" muted loop playsinline preload="metadata"></video>
+      <div class="card-grad"></div>
+      <div class="card-body">
+        <p class="card-prompt">${esc(j.prompt)}</p>
+        <div class="card-meta">${esc(j.style)} · ${fmtTime(j.duration)} · ${j.fps}fps · seed ${j.seed ?? "auto"}</div>
+        <div class="card-actions">
+          <button class="act" data-act="remix">&#8634; remix</button>
+          <button class="act" data-act="save">&#11015; save</button>
+          <button class="act danger" data-act="delete">&#10005;</button>
+        </div>
+      </div>`;
+    const video = el.querySelector("video");
+    video.onclick = () => {
+      if (video.paused) { video.play().catch(() => {}); } else { video.pause(); }
+    };
+    el.querySelector('[data-act="remix"]').onclick = () => {
+      $("prompt").value = j.prompt; autoGrow(); $("prompt").focus();
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+    };
+    el.querySelector('[data-act="save"]').onclick = () => {
+      const a = document.createElement("a");
+      a.href = j.output; a.download = `videoforge-${j.id}.mp4`; a.click();
+    };
+    el.querySelector('[data-act="delete"]').onclick = async () => {
+      if (!confirm("delete this render?")) return;
+      await fetch("/api/jobs/" + j.id, { method: "DELETE" });
+      refresh();
+    };
+    feed.appendChild(el);
+  }
+  observeVideos();
+}
+
+let observer = null;
+function observeVideos() {
+  if (observer) observer.disconnect();
+  observer = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const v = e.target;
+      if (e.isIntersecting) { if (!canHover) v.play().catch(() => {}); }
+      else { v.pause(); }
+      if (canHover) {
+        v.onmouseenter = () => v.play().catch(() => {});
+        v.onmouseleave = () => v.pause();
+      }
+    }
+  }, { threshold: 0.35 });
+  document.querySelectorAll(".card video").forEach((v) => observer.observe(v));
+}
+
+function reveal(job) {
+  const card = document.querySelector(`.card[data-id="${job.id}"]`);
+  if (!card) return;
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  const v = card.querySelector("video");
+  v.muted = false;
+  v.play().catch(() => {});
+}
+
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+fastapi
+uvicorn[standard]
+numpy
+pillow
+imageio
+imageio-ffmpeg
+requests

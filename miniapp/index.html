@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>VIDEOFORGE</title>
+  <link rel="stylesheet" href="/_antigem/ui.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="ag-page">
+    <header class="ag-appbar">
+      <h1 class="ag-appbar-title">VIDEO<span class="accent">FORGE</span></h1>
+      <div class="ag-appbar-actions">
+        <span class="status" id="status"><i></i><span id="statusText">…</span></span>
+        <button class="ag-btn ag-btn-icon ag-btn-tonal" id="settings" aria-label="Server settings">&#9881;</button>
+      </div>
+    </header>
+
+    <main class="ag-content">
+      <div class="ag-card ag-card-filled">
+        <div class="field">
+          <span class="flabel">Prompt</span>
+          <textarea class="ctl" id="prompt" rows="3" placeholder="a neon city at night, rain on the glass..."></textarea>
+        </div>
+        <div class="chips" id="chips"></div>
+
+        <div class="grid2">
+          <div class="field"><span class="flabel">Backend</span><select class="ctl" id="provider"></select></div>
+          <div class="field"><span class="flabel">Style</span><select class="ctl" id="style"></select></div>
+        </div>
+
+        <div class="ag-segmented" id="aspect">
+          <button class="is-selected" data-v="16:9">16:9</button>
+          <button data-v="9:16">9:16</button>
+          <button data-v="1:1">1:1</button>
+        </div>
+
+        <div class="durline">
+          <span>Duration &middot; <b id="durLabel">4s</b></span>
+          <input type="range" id="duration" min="1" max="120" step="1" value="4">
+        </div>
+
+        <div class="grid3">
+          <div class="field"><span class="flabel">FPS</span>
+            <select class="ctl" id="fps">
+              <option>12</option><option>16</option><option selected>24</option><option>30</option>
+            </select>
+          </div>
+          <div class="field"><span class="flabel">Takes</span>
+            <select class="ctl" id="variations"><option>1</option><option>2</option><option>3</option><option>4</option></select>
+          </div>
+          <label class="togglerow"><input type="checkbox" class="ag-switch" id="audio" checked><span>Audio</span></label>
+        </div>
+
+        <button class="ag-btn ag-btn-block" id="go">Generate</button>
+      </div>
+
+      <div class="progresscard" id="progressCard" hidden>
+        <div class="prow"><span id="progressMsg">queued</span><span id="progressPct">0%</span></div>
+        <div class="ag-progress"><span class="ag-progress-bar" id="bar" style="--value:0%"></span></div>
+        <button class="ag-btn ag-btn-text ag-btn-sm" id="stop">stop watching</button>
+      </div>
+
+      <div class="ag-card player-card" id="playerCard" hidden>
+        <video id="player" controls playsinline loop></video>
+        <div class="pmeta" id="pPrompt"></div>
+        <div class="ag-row">
+          <button class="ag-btn ag-btn-tonal ag-btn-sm" id="save">Save</button>
+          <button class="ag-btn ag-btn-outlined ag-btn-sm" id="open">Open in viewer</button>
+        </div>
+      </div>
+
+      <div class="sectionhead">
+        <h2 class="ag-section">Renders</h2>
+        <button class="ag-btn ag-btn-text ag-btn-sm" id="refresh">Refresh</button>
+      </div>
+      <div id="renders" class="renders"></div>
+    </main>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

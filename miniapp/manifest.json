@@ -1,0 +1,18 @@
+{
+  "manifest_version": 1,
+  "id": "com.kakudev.videoforge",
+  "name": "VIDEOFORGE",
+  "version": "1.0.0",
+  "description": "Prompt to video, driven by your own VIDEOFORGE render server",
+  "entry": "index.html",
+  "icon": "icon.png",
+  "theme_color": "#05060A",
+  "permissions": {
+    "network": true,
+    "localhost": {
+      "ports": [
+        8000
+      ]
+    }
+  }
+}
