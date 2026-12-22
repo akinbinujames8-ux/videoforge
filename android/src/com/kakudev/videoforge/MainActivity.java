@@ -18,7 +18,7 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
-    private static final String DEFAULT_URL = "http://10.38.133.172:8000";
+    private static final String DEFAULT_URL = "http://10.46.86.248:8000";
 
     private SharedPreferences prefs;
     private WebView web;
