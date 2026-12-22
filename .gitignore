@@ -5,3 +5,5 @@ __pycache__/
 *.pyc
 android/build/
 android/keystore.jks
+
+*.idsig
