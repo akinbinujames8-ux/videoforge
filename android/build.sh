@@ -11,13 +11,14 @@ ZIPALIGN="$TOOLS/usr/lib/android-sdk/build-tools/debian/zipalign"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 BUILD="$ROOT/build"
 DIST="$ROOT/dist"
+OUTDIR="${VF_OUT_DIR:-$DIST}"
 KS="$ROOT/keystore.jks"
 KS_PASS="videoforge"
 
 export LD_LIBRARY_PATH="$TOOLS/usr/lib/aarch64-linux-gnu/android:$TOOLS/usr/lib/aarch64-linux-gnu:$TOOLS/usr/lib"
 
 rm -rf "$BUILD"
-mkdir -p "$BUILD/gen" "$BUILD/classes" "$BUILD/dex" "$DIST"
+mkdir -p "$BUILD/gen" "$BUILD/classes" "$BUILD/dex" "$DIST" "$OUTDIR"
 
 # 1. compile + link resources, package the manifest (aapt v1)
 "$AAPT" package -f -m \
@@ -27,12 +28,28 @@ mkdir -p "$BUILD/gen" "$BUILD/classes" "$BUILD/dex" "$DIST"
   -I "$PLATFORM" \
   -F "$BUILD/app-unsigned.apk"
 
-# 2. compile java
+# 2. compile java (optional build-time URL override for tunnel builds)
+mkdir -p "$BUILD/src/com/kakudev/videoforge"
+python3 - "$ROOT/src/com/kakudev/videoforge/MainActivity.java" \
+          "$BUILD/src/com/kakudev/videoforge/MainActivity.java" \
+          "${VF_DEFAULT_URL:-}" "${VF_FALLBACK_URL:-}" <<'EOF'
+import re, sys
+src, dst, default, fallback = sys.argv[1:5]
+text = open(src).read()
+for name, value in (("DEFAULT_URL", default), ("FALLBACK_URL", fallback)):
+    if value:
+        text = re.sub(
+            r'private static final String %s = "[^"]*";' % name,
+            lambda m: 'private static final String %s = "%s";' % (name, value),
+            text,
+        )
+open(dst, "w").write(text)
+EOF
 javac -source 17 -target 17 -Xlint:-options \
   -classpath "$PLATFORM" \
   -d "$BUILD/classes" \
   "$BUILD/gen/com/kakudev/videoforge/R.java" \
-  "$ROOT/src/com/kakudev/videoforge/MainActivity.java"
+  "$BUILD/src/com/kakudev/videoforge/MainActivity.java"
 
 # 3. dex (d8 is a pure java tool)
 java -cp "$BT/lib/d8.jar" com.android.tools.r8.D8 \
@@ -59,13 +76,14 @@ if [ ! -f "$KS" ]; then
 fi
 
 # 7. sign
+APK="$OUTDIR/VIDEOFORGE-1.0.apk"
 java -jar "$BT/lib/apksigner.jar" sign \
   --ks "$KS" --ks-key-alias videoforge \
   --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
-  --out "$DIST/VIDEOFORGE-1.0.apk" \
+  --out "$APK" \
   "$BUILD/app-aligned.apk"
 
 # 8. verify
-java -jar "$BT/lib/apksigner.jar" verify --print-certs "$DIST/VIDEOFORGE-1.0.apk" | head -3
-"$AAPT" dump badging "$DIST/VIDEOFORGE-1.0.apk" | grep -E "^(package|application-label|launchable-activity|sdkVersion|targetSdkVersion)"
-ls -la "$DIST/VIDEOFORGE-1.0.apk"
+java -jar "$BT/lib/apksigner.jar" verify --print-certs "$APK" | head -3
+"$AAPT" dump badging "$APK" | grep -E "^(package|application-label|launchable-activity|sdkVersion|targetSdkVersion)"
+ls -la "$APK"

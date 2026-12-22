@@ -14,8 +14,8 @@ from pathlib import Path
 mimetypes.add_type("application/vnd.android.package-archive", ".apk")
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -35,6 +35,27 @@ jobs_lock = threading.RLock()
 render_slots = threading.Semaphore(2)
 
 app = FastAPI(title="VIDEOFORGE")
+
+
+@app.middleware("http")
+async def tunnel_gate(request: Request, call_next):
+    """Requests arriving through the public Cloudflare tunnel need ACCESS_TOKEN.
+
+    LAN clients (no cf-connecting-ip header) stay open. A request carrying
+    ?k=<token> sets an HttpOnly cookie so the SPA, API calls, videos and APK
+    downloads keep working without exposing the token in every URL.
+    """
+    token = (os.environ.get("ACCESS_TOKEN") or "").strip()
+    if token and request.headers.get("cf-connecting-ip"):
+        supplied = request.query_params.get("k") or request.cookies.get("vf_access")
+        if supplied != token:
+            return JSONResponse({"detail": "access token required"}, status_code=401)
+        response = await call_next(request)
+        if request.query_params.get("k") == token and request.cookies.get("vf_access") != token:
+            response.set_cookie("vf_access", token, max_age=180 * 24 * 3600,
+                                httponly=True, samesite="lax", secure=True)
+        return response
+    return await call_next(request)
 
 
 class JobIn(BaseModel):
@@ -293,7 +314,18 @@ def api_delete(job_id: str):
 
 app.mount("/outputs", StaticFiles(directory=OUT), name="outputs")
 app.mount("/static", StaticFiles(directory=BASE / "static"), name="static")
-app.mount("/apk", StaticFiles(directory=BASE / "android" / "dist"), name="apk")
+APK_DIR = BASE / "release"
+if not (APK_DIR / "VIDEOFORGE-1.0.apk").exists():
+    APK_DIR = BASE / "android" / "dist"
+app.mount("/apk", StaticFiles(directory=APK_DIR), name="apk")
+
+
+@app.get("/apk-qr.png")
+def apk_qr():
+    qr = BASE / "release" / "apk-qr.png"
+    if not qr.exists():
+        raise HTTPException(404, "no QR yet")
+    return FileResponse(qr, media_type="image/png")
 
 
 @app.get("/")

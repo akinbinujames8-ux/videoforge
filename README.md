@@ -124,6 +124,35 @@ cd android
 Needs JDK 17 plus android platform 34 and build tools (aapt, zipalign,
 apksigner, d8). The signed APK lands in `android/dist/`.
 
+### Using the app on mobile data (public tunnel)
+
+The server is reachable on the LAN by default, which only works while the phone
+is on the same Wi‑Fi. For mobile data, expose it with a Cloudflare quick tunnel:
+
+```bash
+cloudflared tunnel --url http://localhost:8000
+```
+
+Set a random `ACCESS_TOKEN=<long-random-string>` in `.env` before exposing it:
+requests arriving through the tunnel (those with a Cloudflare `cf-connecting-ip`
+header) then require `?k=<token>` or the `vf_access` cookie, while plain LAN
+clients stay open. On load, `?k=` sets an HttpOnly cookie so the SPA, API calls,
+video playback and APK downloads keep working.
+
+To build an APK that opens the tunnel first and falls back to the LAN address,
+pass the URLs at build time and write the result to `release/` (gitignored, and
+served at `/apk/` in preference to `android/dist/`):
+
+```bash
+VF_DEFAULT_URL="https://<tunnel-host>/?k=<token>" \
+VF_FALLBACK_URL="http://<lan-ip>:8000" \
+VF_OUT_DIR="$PWD/../release" ./build.sh
+```
+
+A quick-tunnel hostname is random and changes when `cloudflared` restarts; the
+gear / offline "server" button in the app can always point it at a new address,
+and the LAN fallback keeps working on Wi‑Fi.
+
 ## API
 
 - `POST /api/jobs` `{prompt, provider, style, aspect, duration, fps, seed, audio, variations}`

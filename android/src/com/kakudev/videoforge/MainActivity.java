@@ -3,6 +3,7 @@ package com.kakudev.videoforge;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.Gravity;
@@ -18,10 +19,17 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 public class MainActivity extends Activity {
+    // android/build.sh can override these two constants at build time from
+    // VF_DEFAULT_URL / VF_FALLBACK_URL (used for the public tunnel build).
     private static final String DEFAULT_URL = "http://10.38.157.238:8000";
+    private static final String FALLBACK_URL = "http://10.38.157.238:8000";
 
     private SharedPreferences prefs;
     private WebView web;
+    private String currentUrl = DEFAULT_URL;
+    private boolean loadedOnce = false;
+    private boolean pageFailed = false;
+    private boolean tryingFallback = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -43,8 +51,33 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "VideoForge");
         web.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                pageFailed = false;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (!pageFailed) {
+                    loadedOnce = true;
+                    tryingFallback = false;
+                }
+            }
+
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) {
+                if (!request.isForMainFrame()) {
+                    return;
+                }
+                pageFailed = true;
+                if (loadedOnce || prefs.contains("url") || tryingFallback) {
+                    showOffline();
+                    return;
+                }
+                if (FALLBACK_URL != null && !FALLBACK_URL.isEmpty() && !FALLBACK_URL.equals(currentUrl)) {
+                    tryingFallback = true;
+                    currentUrl = FALLBACK_URL;
+                    web.loadUrl(currentUrl);
+                } else {
                     showOffline();
                 }
             }
@@ -65,15 +98,28 @@ public class MainActivity extends Activity {
         root.addView(gear, gp);
 
         setContentView(root);
-        web.loadUrl(prefs.getString("url", DEFAULT_URL));
+        loadPrimary();
     }
 
     private int dp(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
+    private void loadPrimary() {
+        loadedOnce = false;
+        pageFailed = false;
+        tryingFallback = false;
+        String saved = prefs.getString("url", null);
+        currentUrl = saved != null ? saved : DEFAULT_URL;
+        web.loadUrl(currentUrl);
+    }
+
+    private String esc(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     private void showOffline() {
-        String url = prefs.getString("url", DEFAULT_URL);
+        String url = esc(currentUrl);
         String html = "<!doctype html><html><body style='background:#05060a;color:#e8eaf2;"
                 + "font-family:sans-serif;display:flex;align-items:center;justify-content:center;"
                 + "height:100vh;margin:0;text-align:center'>"
@@ -90,7 +136,7 @@ public class MainActivity extends Activity {
 
     private void showSettings() {
         EditText input = new EditText(this);
-        input.setText(prefs.getString("url", DEFAULT_URL));
+        input.setText(currentUrl);
         input.setHint(DEFAULT_URL);
         new AlertDialog.Builder(this)
                 .setTitle("Render server")
@@ -105,17 +151,21 @@ public class MainActivity extends Activity {
                         url = "http://" + url;
                     }
                     prefs.edit().putString("url", url).apply();
+                    loadedOnce = false;
+                    pageFailed = false;
+                    tryingFallback = false;
+                    currentUrl = url;
                     web.loadUrl(url);
                 })
                 .setNegativeButton("Cancel", null)
-                .setNeutralButton("Reload", (d, w) -> web.loadUrl(prefs.getString("url", DEFAULT_URL)))
+                .setNeutralButton("Reload", (d, w) -> loadPrimary())
                 .show();
     }
 
     private class Bridge {
         @JavascriptInterface
         public void retry() {
-            runOnUiThread(() -> web.loadUrl(prefs.getString("url", DEFAULT_URL)));
+            runOnUiThread(() -> loadPrimary());
         }
 
         @JavascriptInterface

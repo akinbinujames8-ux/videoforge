@@ -7,3 +7,4 @@ android/build/
 android/keystore.jks
 
 *.idsig
+release/
