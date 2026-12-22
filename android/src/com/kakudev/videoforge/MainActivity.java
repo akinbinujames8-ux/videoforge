@@ -69,13 +69,19 @@ public class MainActivity extends Activity {
                     return;
                 }
                 pageFailed = true;
-                if (loadedOnce || prefs.contains("url") || tryingFallback) {
+                if (loadedOnce || tryingFallback) {
                     showOffline();
                     return;
                 }
-                if (FALLBACK_URL != null && !FALLBACK_URL.isEmpty() && !FALLBACK_URL.equals(currentUrl)) {
+                String alt = null;
+                if (DEFAULT_URL != null && !DEFAULT_URL.isEmpty() && !DEFAULT_URL.equals(currentUrl)) {
+                    alt = DEFAULT_URL;
+                } else if (FALLBACK_URL != null && !FALLBACK_URL.isEmpty() && !FALLBACK_URL.equals(currentUrl)) {
+                    alt = FALLBACK_URL;
+                }
+                if (alt != null) {
                     tryingFallback = true;
-                    currentUrl = FALLBACK_URL;
+                    currentUrl = alt;
                     web.loadUrl(currentUrl);
                 } else {
                     showOffline();
@@ -109,7 +115,9 @@ public class MainActivity extends Activity {
         loadedOnce = false;
         pageFailed = false;
         tryingFallback = false;
-        String saved = prefs.getString("url", null);
+        // Only honour a URL saved by this build (custom=true); stale addresses
+        // left by older builds are ignored in favour of the built-in default.
+        String saved = prefs.getBoolean("custom", false) ? prefs.getString("url", null) : null;
         currentUrl = saved != null ? saved : DEFAULT_URL;
         web.loadUrl(currentUrl);
     }
@@ -150,7 +158,7 @@ public class MainActivity extends Activity {
                     if (!url.startsWith("http://") && !url.startsWith("https://")) {
                         url = "http://" + url;
                     }
-                    prefs.edit().putString("url", url).apply();
+                    prefs.edit().putString("url", url).putBoolean("custom", true).apply();
                     loadedOnce = false;
                     pageFailed = false;
                     tryingFallback = false;
