@@ -1,6 +1,6 @@
 const AG = window.AntiGem;
 const $ = (id) => document.getElementById(id);
-const DEFAULT_BASE = "http://10.46.86.248:8000";
+const DEFAULT_BASE = "http://10.38.157.238:8000";
 
 const state = {
   base: AG.storage.get("base", DEFAULT_BASE),
